@@ -534,7 +534,7 @@ object ThemeRenderer {
 
     /** Шрифт часов на обоях: свой, как у циферблата или «Узкий». */
     fun wallClockFont(theme: Theme): DigitFont =
-        theme.wallClock?.font ?: theme.digitFont ?: theme.clockStyle.defaultDigitFont ?: DigitFont.STRETCH
+        theme.wallClock?.font ?: theme.digitFont ?: theme.clockStyle.defaultDigitFont ?: DigitFont.PULSE
 
     /**
      * Где стоят часы на обоях. С эффектом глубины — напротив объекта фото (объект справа — часы слева,
@@ -762,15 +762,19 @@ object ThemeRenderer {
      * Часы на обоях телефона (рисуют живые обои SyncTheme) в месте [spot]: время шрифтом цифр темы,
      * дата цветом акцента, лёгкая тень для читаемости на фото.
      */
-    fun drawWallClock(context: Context, canvas: Canvas, theme: Theme, spot: WallClockSpot, millis: Long, alpha: Int = 255) {
+    fun drawWallClock(context: Context, canvas: Canvas, theme: Theme, spot: WallClockSpot, millis: Long, alpha: Int = 255,
+                      previousMillis: Long? = null, progress: Float = 1f) {
         val wall = theme.wallClock ?: return
         val font = wallClockFont(theme)
         val tf = fonts(context).of(font)
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = millis }
-        val hours = if (DateFormat.is24HourFormat(context)) cal.get(java.util.Calendar.HOUR_OF_DAY)
-            else (cal.get(java.util.Calendar.HOUR) + 11) % 12 + 1
-        val hh = "%02d".format(hours)
-        val mm = "%02d".format(cal.get(java.util.Calendar.MINUTE))
+        fun time(at: Long): Pair<String, String> {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = at }
+            val hours = if (DateFormat.is24HourFormat(context)) cal.get(java.util.Calendar.HOUR_OF_DAY)
+                else (cal.get(java.util.Calendar.HOUR) + 11) % 12 + 1
+            return String.format(Locale.ROOT, "%02d", hours) to String.format(Locale.ROOT, "%02d", cal.get(java.util.Calendar.MINUTE))
+        }
+        val (hh, mm) = time(millis)
+        val old = previousMillis?.let(::time)
         val shadow = Colors.withAlpha(Color.BLACK, 0.35f)
         val fade = alpha / 255f
         for (line in spot.lines) {
@@ -781,7 +785,19 @@ object ThemeRenderer {
             }
             val p = textPaint(Colors.withAlpha(if (line.accent) theme.accentColor else theme.textColor, fade), line.size, tf)
             p.setShadowLayer(line.size * 0.04f, 0f, line.size * 0.02f, shadow)
-            canvas.drawText(text, line.cx, line.cy + (font.top + font.bottom) / 2 * line.size, p)
+            if (font == DigitFont.PULSE) {
+                val before = old?.let { (h, m) ->
+                    when (line.part) {
+                        WallClockSpot.Part.TIME -> "$h:$m"
+                        WallClockSpot.Part.HOURS -> h
+                        WallClockSpot.Part.MINUTES -> m
+                    }
+                }
+                // Same foreground mask as every other font, so the moving modules stay behind the photo subject.
+                // Keep the geometry crisp; a per-dot blur would visually fuse neighbouring columns.
+                p.clearShadowLayer()
+                PulseClock.draw(canvas, text, before, progress, line.cx, line.cy, line.size, p, wall.pulseThickness)
+            } else canvas.drawText(text, line.cx, line.cy + (font.top + font.bottom) / 2 * line.size, p)
         }
         // Дата, погода и заряд — тоже на обоях: объект с фото закрывает их вместе с часами.
         for (label in wallLabels(theme, spot)) {

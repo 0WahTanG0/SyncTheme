@@ -17,6 +17,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.PowerManager
+import app.synctheme.core.DigitFont
+import app.synctheme.mobile.render.PulseTimeline
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.MotionEvent
@@ -119,6 +122,13 @@ class ClockWallpaperService : WallpaperService() {
         private var pressedUntil = 0L
         /** Какие цвета системе сообщили последними (см. [SystemColors]). */
         private var colorsKey: List<Int>? = null
+        private val pulse = PulseTimeline()
+        private val pulseFrame = Runnable { if (visible) draw() }
+        private val power = getSystemService(PowerManager::class.java)
+        private fun stopMotion() {
+            handler.removeCallbacks(pulseFrame)
+            pulse.reset()
+        }
 
         private val tick = object : Runnable {
             override fun run() {
@@ -130,6 +140,7 @@ class ClockWallpaperService : WallpaperService() {
         /** Экран включили, разблокировали или сменили время — сразу новый кадр. */
         private val events = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                stopMotion()
                 draw()
                 scheduleTick()
             }
@@ -183,11 +194,11 @@ class ClockWallpaperService : WallpaperService() {
         }
 
         override fun onTouchEvent(event: MotionEvent) {
-            tap.onEvent(event.actionMasked, event.x, event.y, event.eventTime)?.let { onTap(it.x, it.y, fromLauncher = false) }
+            tap.onEvent(event.actionMasked, event.x, event.y, event.eventTime)?.let { onTap(it.x, it.y) }
         }
 
         override fun onCommand(action: String?, x: Int, y: Int, z: Int, extras: Bundle?, resultRequested: Boolean): Bundle? {
-            if (action == WallpaperManager.COMMAND_TAP) onTap(x.toFloat(), y.toFloat(), fromLauncher = true)
+            if (action == WallpaperManager.COMMAND_TAP) onTap(x.toFloat(), y.toFloat())
             return super.onCommand(action, x, y, z, extras, resultRequested)
         }
 
@@ -209,16 +220,12 @@ class ClockWallpaperService : WallpaperService() {
         /**
          * Касание рабочего стола: если на часах (с запасом под палец) — открываем приложение. Касания обоям
          * система передаёт и тогда, когда палец попал в папку, значок или меню лаунчера над часами. Поэтому:
-         * лаунчер, который сам сообщает о нажатии на пустое место (COMMAND_TAP), — только по его сообщению;
-         * иначе решает [TapGuard]: приложение открывается с задержкой и не открывается, если поверх обоев
+         * принимаем и COMMAND_TAP, и сырое касание, не отключая один источник навсегда.
+         * Решает [TapGuard]: приложение открывается с задержкой и не открывается, если поверх обоев
          * что-то раскрыто (папка лаунчера или SyncTheme, список приложений, «последние») или за время
          * ожидания раскрылось либо открылось приложение (обои скрылись).
          */
-        private fun onTap(x: Float, y: Float, fromLauncher: Boolean) {
-            val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-            if (fromLauncher) {
-                if (!prefs.getBoolean(KEY_LAUNCHER_TAPS, false)) prefs.edit().putBoolean(KEY_LAUNCHER_TAPS, true).apply()
-            } else if (prefs.getBoolean(KEY_LAUNCHER_TAPS, false)) return
+        private fun onTap(x: Float, y: Float) {
             val l = layers ?: return
             val theme = current()
             val wall = theme.wallClock ?: return
@@ -230,12 +237,16 @@ class ClockWallpaperService : WallpaperService() {
             // Одно нажатие может прийти дважды: касанием и командой лаунчера.
             val now = SystemClock.uptimeMillis()
             if (now - lastLaunch < 800 || FolderActivity.open || !guard.accepts(now)) return
+            // COMMAND_TAP and raw UP can report the same physical press. Keep the existing guarded launch.
+            if (pendingLaunch != null) return
             val intent = AppCatalog.wallClockIntent(this@ClockWallpaperService, wall.openApp) ?: return
             cancelLaunch()
             val launch = Runnable {
                 pendingLaunch = null
                 val at = SystemClock.uptimeMillis()
-                if (!visible || FolderActivity.open || FolderActivity.openedAt >= now - TapGuard.BEFORE_MS || !guard.confirms(now, at)) return@Runnable
+                if (!visible || isPreview || lockOnly || keyguard?.isKeyguardLocked == true ||
+                    current().wallClock?.tapToOpen != true || FolderActivity.open ||
+                    FolderActivity.openedAt >= now - TapGuard.BEFORE_MS || !guard.confirms(now, at)) return@Runnable
                 lastLaunch = SystemClock.uptimeMillis()
                 pressedUntil = lastLaunch + PRESS_MS
                 draw()
@@ -243,7 +254,7 @@ class ClockWallpaperService : WallpaperService() {
                 runCatching { startActivity(intent) }.onFailure { Log.w(TAG, "Tap launch failed", it) }
             }
             pendingLaunch = launch
-            handler.postDelayed(launch, if (fromLauncher) 0L else guard.delayMs)
+            handler.postDelayed(launch, guard.delayMs)
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -265,6 +276,7 @@ class ClockWallpaperService : WallpaperService() {
                 scheduleTick()
             } else {
                 handler.removeCallbacks(tick)
+                stopMotion()
                 // Обои закрыло приложение (например, из папки над часами) — часы ничего не открывают.
                 guard.onHidden(SystemClock.uptimeMillis())
                 cancelLaunch()
@@ -273,12 +285,14 @@ class ClockWallpaperService : WallpaperService() {
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             handler.removeCallbacks(tick)
+            stopMotion()
             super.onSurfaceDestroyed(holder)
         }
 
         override fun onDestroy() {
             engines -= this
             handler.removeCallbacks(tick)
+            stopMotion()
             runCatching { unregisterReceiver(events) }
             runCatching { unregisterReceiver(systemDialogs) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -356,6 +370,7 @@ class ClockWallpaperService : WallpaperService() {
                     it.foreground?.recycle()
                 }
                 layers = prepared
+                stopMotion()
                 draw()
             }
         }
@@ -371,6 +386,7 @@ class ClockWallpaperService : WallpaperService() {
         }
 
         private fun draw() {
+            handler.removeCallbacks(pulseFrame)
             val l = layers ?: return
             val holder = surfaceHolder
             val canvas: Canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull()
@@ -387,12 +403,17 @@ class ClockWallpaperService : WallpaperService() {
                     // Часы считались для размера слоёв; если холст другого размера — масштабируем.
                     canvas.save()
                     canvas.scale(canvas.width / l.width.toFloat(), canvas.height / l.height.toFloat())
-                    val pressed = SystemClock.uptimeMillis() < pressedUntil
-                    ThemeRenderer.drawWallClock(this@ClockWallpaperService, canvas, theme, l.spot, now, alpha = if (pressed) 150 else 255)
+                    val up = SystemClock.uptimeMillis()
+                    val pressed = up < pressedUntil
+                    val frame = pulse.frame(now, up, visible && power?.isInteractive != false &&
+                        theme.wallClock != null && ThemeRenderer.wallClockFont(theme) == DigitFont.PULSE)
+                    ThemeRenderer.drawWallClock(this@ClockWallpaperService, canvas, theme, l.spot, now,
+                        alpha = if (pressed) 150 else 255, previousMillis = frame.previousMillis, progress = frame.progress)
+                    if (frame.animating) handler.postDelayed(pulseFrame, 25L)
                     canvas.restore()
                     // Объект с фото целиком закрывает часы и подписи — они за ним.
                     l.foreground?.let { fg -> canvas.drawBitmap(fg, null, dst, null) }
-                }
+                } else stopMotion()
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
@@ -408,7 +429,5 @@ class ClockWallpaperService : WallpaperService() {
         /** Насколько палец может сдвинуться, чтобы это ещё было нажатие. */
         const val TAP_MOVE_DP = 12
         const val PRESS_MS = 160L
-        /** Лаунчер сообщает о нажатиях на пустое место — касаниям обоев тогда не верим. */
-        const val KEY_LAUNCHER_TAPS = "launcher_sends_taps"
     }
 }

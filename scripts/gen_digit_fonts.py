@@ -476,7 +476,7 @@ class Echo(Curvy):
 
 class Neon(Curvy):
     """Неоновая вывеска: стеклянная трубка (два края), круглые концы и тёмные промежутки, где трубка «ныряет»."""
-    const, res, title, family = "NEON", "neon", "Неон", "Neon"
+    const, res, title, family = "NEON", "neon", "Контур", "Neon"
     W, SIDE, COLON_ADV = 480, 36, 220
     TUBE, LINE = 78, 15
     GAP = TUBE + 46   # круглые концы трубки съедают по половине толщины — тёмный промежуток остаётся ~46
@@ -594,7 +594,7 @@ class Volume(Curvy):
         return union(shape, inter(side, hatch))
 
 
-FONTS = [Stretch(), Echo(), Neon(), Glitch(), Halftone(), Barcode(), Volume()]
+FONTS = [Neon()]
 
 
 # ---------------------------------------------------------------- TrueType
@@ -724,8 +724,6 @@ if __name__ == "__main__":
             os.makedirs(d, exist_ok=True)
             with open(os.path.join(d, f"{font.res}.ttf"), "wb") as f:
                 f.write(data)
-    write_kotlin([(font, measure(data)) for font, data in built])
-    with open(LICENSE, "w", encoding="utf-8") as f:
-        f.write("Шрифты цифр SyncTheme — «" + "», «".join(font.title for font in FONTS) + "» — собственные шрифты приложения,\n"
-                "нарисованные кодом (scripts/gen_digit_fonts.py).\n")
+    # DigitFont.kt includes Pulse metrics; do not overwrite it. Use scripts/gen_pulse.py for Pulse.
+
     print("fonts:", ", ".join(f"{font.res} {len(data)} B" for font, data in built))

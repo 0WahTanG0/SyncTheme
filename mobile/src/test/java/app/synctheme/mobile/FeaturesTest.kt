@@ -214,12 +214,12 @@ class FeaturesTest {
         SubjectMask.ensure(context, photo)
         val steel = Presets.all[0].copy(
             background = Background(BackgroundType.RADIAL, listOf(0xFF8C9DB6.toInt(), 0xFF3E4C62.toInt(), 0xFF151B26.toInt())),
-            dim = 0f, textColor = 0xFF10141B.toInt(), digitFont = DigitFont.STRETCH,
+            dim = 0f, textColor = 0xFF10141B.toInt(), digitFont = DigitFont.PULSE,
         )
         val shots = listOf(
             ThemeRenderer.lockPreview(context, steel.copy(wallClock = WallClock(WallClockLayout.TOP, depth = false, onLock = true)), 540, 1170),
             ThemeRenderer.phonePreview(context, steel.copy(wallClock = WallClock(WallClockLayout.TOP, depth = false)), 540, 1170),
-            ThemeRenderer.phonePreview(context, photoTheme().copy(digitFont = DigitFont.STRETCH, wallClock = WallClock(depth = true)), 540, 1170),
+            ThemeRenderer.phonePreview(context, photoTheme().copy(digitFont = DigitFont.PULSE, wallClock = WallClock(depth = true)), 540, 1170),
             ThemeRenderer.phonePreview(context, steel.copy(wallClock = WallClock(WallClockLayout.STACKED, depth = false)), 540, 1170),
             ThemeRenderer.phonePreview(context, steel.copy(wallClock = WallClock(WallClockLayout.CENTER, depth = false)), 540, 1170),
         )
@@ -242,13 +242,13 @@ class FeaturesTest {
             wallClock = WallClock(WallClockLayout.TOP, depth = false, onLock = true),
         )
         val themes = listOf(
-            look(DigitFont.STRETCH, listOf(0xFF8C9DB6, 0xFF3E4C62, 0xFF151B26), 0xFF10141B),
-            look(DigitFont.ECHO, listOf(0xFFF3EADB, 0xFFE2D5C0), 0xFFB3261E, BackgroundType.LINEAR),
+            look(DigitFont.PULSE, listOf(0xFF8C9DB6, 0xFF3E4C62, 0xFF151B26), 0xFF10141B),
+            look(DigitFont.PULSE, listOf(0xFFF3EADB, 0xFFE2D5C0), 0xFFB3261E, BackgroundType.LINEAR),
             look(DigitFont.NEON, listOf(0xFF0E1A0E, 0xFF060906), 0xFF39FF3A, BackgroundType.LINEAR),
-            look(DigitFont.GLITCH, listOf(0xFF101418, 0xFF05070A), 0xFF2DF5FF, BackgroundType.LINEAR),
-            look(DigitFont.HALFTONE, listOf(0xFFFFD84A, 0xFFF4B400), 0xFF121212),
-            look(DigitFont.BARCODE, listOf(0xFFF4F4F4, 0xFFD9D9D9), 0xFF0A0A0A, BackgroundType.LINEAR),
-            look(DigitFont.VOLUME, listOf(0xFFB9BEC6, 0xFF6D737C), 0xFF141B33),
+            look(DigitFont.PULSE, listOf(0xFF101418, 0xFF05070A), 0xFF2DF5FF, BackgroundType.LINEAR),
+            look(DigitFont.PULSE, listOf(0xFFFFD84A, 0xFFF4B400), 0xFF121212),
+            look(DigitFont.PULSE, listOf(0xFFF4F4F4, 0xFFD9D9D9), 0xFF0A0A0A, BackgroundType.LINEAR),
+            look(DigitFont.PULSE, listOf(0xFFB9BEC6, 0xFF6D737C), 0xFF141B33),
         )
         val pw = 270
         val ph = 585

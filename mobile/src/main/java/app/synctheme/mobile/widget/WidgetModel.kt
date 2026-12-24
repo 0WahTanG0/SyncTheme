@@ -48,12 +48,12 @@ data class WidgetStyle(val id: String, val title: String)
  * и узкий жирный гротеск на мятной плитке.
  */
 fun defaultDigitFont(style: String): DigitFont = when (style) {
-    "glass" -> DigitFont.THIN
+    "glass" -> DigitFont.PULSE
     "neon" -> DigitFont.NEON
-    "paper" -> DigitFont.STRETCH
-    "board" -> DigitFont.GLITCH
-    "poster" -> DigitFont.ECHO
-    else -> DigitFont.VOLUME
+    "paper" -> DigitFont.PULSE
+    "board" -> DigitFont.PULSE
+    "poster" -> DigitFont.PULSE
+    else -> DigitFont.PULSE
 }
 
 /**

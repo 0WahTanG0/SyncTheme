@@ -54,18 +54,19 @@ enum class ClockStyle {
     /** Шрифт цифр, с которым стиль задуман; null — системный шрифт с выбранной насыщенностью. */
     val defaultDigitFont: DigitFont?
         get() = when (this) {
-            BOLD -> DigitFont.ECHO
-            ORBIT -> DigitFont.STRETCH
+            BOLD -> DigitFont.PULSE
+            ORBIT -> DigitFont.PULSE
             NEON -> DigitFont.NEON
-            GLASS -> DigitFont.STRETCH
-            MINIMAL -> DigitFont.THIN
-            DRUM -> DigitFont.GLITCH
-            COLUMNS -> DigitFont.BARCODE
-            PLANETS -> DigitFont.HALFTONE
-            MATRIX -> DigitFont.HALFTONE
-            LIQUID -> DigitFont.VOLUME
-            DIAGONAL -> DigitFont.GLITCH
-            DIGITAL, STACKED, ANALOG, BLOB -> null
+            GLASS -> DigitFont.PULSE
+            MINIMAL -> DigitFont.PULSE
+            DRUM -> DigitFont.PULSE
+            COLUMNS -> DigitFont.PULSE
+            PLANETS -> DigitFont.PULSE
+            MATRIX -> DigitFont.PULSE
+            LIQUID -> DigitFont.PULSE
+            DIAGONAL -> DigitFont.PULSE
+            DIGITAL, STACKED -> DigitFont.PULSE
+            ANALOG, BLOB -> null
         }
 }
 
@@ -136,6 +137,8 @@ data class WallClock(
     val weatherOffset: LabelOffset? = null,
     /** Заряд, передвинутый относительно часов; null — строкой под цифрами. */
     val batteryOffset: LabelOffset? = null,
+    /** Толщина модулей Пульса на живых обоях: 0.42…1.0; исходный дизайн — 1. */
+    val pulseThickness: Float = 1f,
 )
 
 /**

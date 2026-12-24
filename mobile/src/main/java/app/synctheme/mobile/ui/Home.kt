@@ -143,6 +143,14 @@ fun LazyListScope.home(theme: Theme, a: ScreenActions, s: HomeState, firstRun: B
         SoftField("Фото", if (theme.background.type == BackgroundType.PHOTO) "Заменить фото" else "Выбрать фото", NavIcons.Camera, a.themeFromPhoto)
     }
     item(key = "h_clock") { ClockField(theme, a, s) }
+    item(key = "h_fonts") {
+        Column {
+            FontRow(theme, a, a.vm.colorOptions.collectAsStateWithLifecycle().value?.thumb)
+            if (theme.wallClock != null && ThemeRenderer.wallClockFont(theme) == DigitFont.PULSE) {
+                StyledOutlinedButton(onClick = { s.onDetail(WallDetail.CLOCK) }) { Text("Толщина цифр") }
+            }
+        }
+    }
     item(key = "h_colors") { ColorsBlock(theme, a, s) }
     item(key = "h_apply") { ApplyButton(a, s) }
 }
@@ -223,7 +231,7 @@ private fun ClockField(theme: Theme, a: ScreenActions, s: HomeState) {
                     Choice("Поверх фото", minis["on"], wall != null && !wall.depth) { a.vm.setWallClock((wall ?: WallClock()).copy(depth = false)) }
                     Choice("За предметом", minis["depth"], wall?.depth == true, enabled = photo) { a.vm.setWallClock((wall ?: WallClock()).copy(depth = true)) }
                 }
-                if (wall != null) LinkText("Где часы, дата, погода, приложение по нажатию") { s.onDetail(WallDetail.CLOCK) }
+                if (wall != null) StyledOutlinedButton(onClick = { s.onDetail(WallDetail.CLOCK) }) { Text("Расположение, дата, погода и нажатие") }
             }
         },
     )
@@ -260,7 +268,7 @@ private fun ColorsBlock(theme: Theme, a: ScreenActions, s: HomeState) {
             OwnColor("Цифры", theme.textColor) { s.editColor(ColorTarget.Text) }
             OwnColor("Акцент", theme.accentColor) { s.editColor(ColorTarget.Accent) }
         }
-        FontRow(theme, a, options?.thumb)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PhoneColors()
     }
 }
@@ -314,14 +322,14 @@ private fun FontRow(theme: Theme, a: ScreenActions, thumb: ImageBitmap?) {
         "Шрифт", color = look.text, fontSize = 13.sp, fontWeight = if (look.isClay) FontWeight.SemiBold else null,
         modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp),
     )
-    val options: List<DigitFont?> = listOf(null) + DigitFonts.choices
+    val options = DigitFonts.choices
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
-        items(options, key = { it?.name ?: "style" }) { font ->
+        items(options, key = { it.name }) { font ->
             FontTile(
-                title = font?.title ?: "Как в стиле",
-                family = families.getValue(font ?: ThemeRenderer.wallClockFont(theme.copy(digitFont = null, wallClock = theme.wallClock?.copy(font = null)))),
+                title = font.title,
+                family = families.getValue(font),
                 thumb = thumb, ink = Color(theme.textColor), accent = Color(theme.accentColor),
-                selected = theme.digitFont == font,
+                selected = (theme.digitFont ?: ThemeRenderer.wallClockFont(theme)) == font,
             ) { a.vm.setThemeFont(font) }
         }
     }
@@ -342,7 +350,8 @@ private fun FontTile(title: String, family: FontFamily, thumb: ImageBitmap?, ink
         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("10:08", color = ink, fontFamily = family, fontSize = 30.sp, maxLines = 1, softWrap = false)
+                if (title == DigitFont.PULSE.title) PulseSample(ink, selected, Modifier.fillMaxWidth().height(35.dp))
+                else Text("10:08", color = ink, fontFamily = family, fontSize = 30.sp, maxLines = 1, softWrap = false)
                 // Числа виджетов — на подложке, как на самом виджете: читаются на любом фото.
                 Row(
                     Modifier.clip(RoundedCornerShape(8.dp))

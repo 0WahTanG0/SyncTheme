@@ -331,7 +331,7 @@ class RenderingTest {
         }
         // Свой шрифт «Растянутый» — в каждом стиле: файл есть в шаблоне, валидатор его принимает.
         ClockStyle.entries.forEach { style ->
-            val t = base.copy(watch = base.followPhone().copy(clockStyle = style, digitFont = DigitFont.STRETCH))
+            val t = base.copy(watch = base.followPhone().copy(clockStyle = style, digitFont = DigitFont.PULSE))
             assertTrue("${style.name} STRETCH", WatchFaceBuilder(context).build(t).token.isNotEmpty())
         }
     }

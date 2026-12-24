@@ -52,7 +52,7 @@ class ThemeFontTest {
     @Test
     fun numbersUseThemeFont() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val themed = Presets.all[0].copy(digitFont = DigitFont.ECHO)
+        val themed = Presets.all[0].copy(digitFont = DigitFont.PULSE)
         val plain = Presets.all[0].copy(digitFont = null)
         for (kind in listOf(WidgetKind.CALENDAR, WidgetKind.WEATHER, WidgetKind.BATTERY)) for (style in kind.styles) for (size in WidgetSize.entries) {
             val config = WidgetConfig(style = style.id)

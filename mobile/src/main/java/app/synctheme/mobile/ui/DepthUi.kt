@@ -3,6 +3,8 @@ package app.synctheme.mobile.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import app.synctheme.core.DigitFont
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -104,6 +106,14 @@ fun WallClockContent(theme: Theme, vm: MainViewModel, onArrange: () -> Unit = {}
         wall.font, ThemeRenderer.wallClockFont(theme.copy(wallClock = wall.copy(font = null))),
         defaultTitle = if (theme.digitFont != null) "Как в теме" else "Как в стиле",
     ) { f -> vm.setWallClock(wall.copy(font = f)) }
+    if (ThemeRenderer.wallClockFont(theme) == DigitFont.PULSE) {
+        Text("Толщина точек: ${(wall.pulseThickness * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+        Slider(value = wall.pulseThickness.coerceIn(0.42f, 1f),
+            onValueChange = { vm.setWallClock(wall.copy(pulseThickness = it)) },
+            valueRange = 0.42f..1f)
+        Text("Цифры плавно перестраиваются каждую минуту, в том числе за объектом фото.",
+            style = MaterialTheme.typography.bodySmall, color = muted)
+    }
     var active by remember { mutableStateOf(ClockWallpaper.isActive(context)) }
     LaunchedEffect(theme) { active = ClockWallpaper.isActive(context) }
     if (active) {
