@@ -763,7 +763,7 @@ object ThemeRenderer {
      * дата цветом акцента, лёгкая тень для читаемости на фото.
      */
     fun drawWallClock(context: Context, canvas: Canvas, theme: Theme, spot: WallClockSpot, millis: Long, alpha: Int = 255,
-                      previousMillis: Long? = null, progress: Float = 1f) {
+                      previousMillis: Long? = null, progress: Float = 1f, forceStatic: Boolean = false) {
         val wall = theme.wallClock ?: return
         val font = wallClockFont(theme)
         val tf = fonts(context).of(font)
@@ -785,7 +785,7 @@ object ThemeRenderer {
             }
             val p = textPaint(Colors.withAlpha(if (line.accent) theme.accentColor else theme.textColor, fade), line.size, tf)
             p.setShadowLayer(line.size * 0.04f, 0f, line.size * 0.02f, shadow)
-            if (font == DigitFont.PULSE) {
+            if (font == DigitFont.PULSE && !forceStatic && (old != null && progress < 1f || wall.pulseThickness < 0.999f)) {
                 val before = old?.let { (h, m) ->
                     when (line.part) {
                         WallClockSpot.Part.TIME -> "$h:$m"
@@ -796,7 +796,10 @@ object ThemeRenderer {
                 // Same foreground mask as every other font, so the moving modules stay behind the photo subject.
                 // Keep the geometry crisp; a per-dot blur would visually fuse neighbouring columns.
                 p.clearShadowLayer()
-                PulseClock.draw(canvas, text, before, progress, line.cx, line.cy, line.size, p, wall.pulseThickness)
+                val ok = runCatching {
+                    PulseClock.draw(canvas, text, before, progress, line.cx, line.cy, line.size, p, wall.pulseThickness)
+                }.onFailure { android.util.Log.w("PulseClock", "Static font fallback", it) }.isSuccess
+                if (!ok) canvas.drawText(text, line.cx, line.cy + (font.top + font.bottom) / 2 * line.size, p)
             } else canvas.drawText(text, line.cx, line.cy + (font.top + font.bottom) / 2 * line.size, p)
         }
         // Дата, погода и заряд — тоже на обоях: объект с фото закрывает их вместе с часами.

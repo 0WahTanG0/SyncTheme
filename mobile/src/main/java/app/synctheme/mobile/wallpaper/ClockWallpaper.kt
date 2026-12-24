@@ -17,7 +17,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.PowerManager
 import app.synctheme.core.DigitFont
 import app.synctheme.mobile.render.PulseTimeline
 import android.service.wallpaper.WallpaperService
@@ -124,7 +123,6 @@ class ClockWallpaperService : WallpaperService() {
         private var colorsKey: List<Int>? = null
         private val pulse = PulseTimeline()
         private val pulseFrame = Runnable { if (visible) draw() }
-        private val power = getSystemService(PowerManager::class.java)
         private fun stopMotion() {
             handler.removeCallbacks(pulseFrame)
             pulse.reset()
@@ -257,6 +255,16 @@ class ClockWallpaperService : WallpaperService() {
             handler.postDelayed(launch, guard.delayMs)
         }
 
+        override fun onSurfaceCreated(holder: SurfaceHolder) {
+            super.onSurfaceCreated(holder)
+            val bounds = holder.surfaceFrame
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                width = bounds.width()
+                height = bounds.height()
+                prepare()
+            }
+        }
+
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             this.width = width
@@ -266,7 +274,7 @@ class ClockWallpaperService : WallpaperService() {
 
         override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
             super.onSurfaceRedrawNeeded(holder)
-            draw()
+            if (layers == null) prepare() else draw()
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -299,10 +307,6 @@ class ClockWallpaperService : WallpaperService() {
                 runCatching { keyguard?.removeKeyguardLockedStateListener(lockListener) }
             }
             scope.cancel()
-            layers?.let {
-                it.background.recycle()
-                it.foreground?.recycle()
-            }
             layers = null
             super.onDestroy()
         }
@@ -354,23 +358,35 @@ class ClockWallpaperService : WallpaperService() {
                 val ctx = this@ClockWallpaperService
                 val w = width
                 val h = height
-                val prepared = withContext(Dispatchers.Default) {
+                val clockTheme = if (lock) lockTheme(theme) else theme
+                val flatTheme = clockTheme.copy(wallClock = clockTheme.wallClock?.copy(depth = false))
+                val background = withContext(Dispatchers.Default) {
                     runCatching {
-                        val background = if (lock) ThemeRenderer.lockBackground(ctx, theme, w, h)
+                        if (lock) ThemeRenderer.lockBackground(ctx, theme, w, h)
                         else ThemeRenderer.background(ctx, theme, w, h)
-                        // Только экран блокировки — часы и объект по его фону.
-                        val clockTheme = if (lock) lockTheme(theme) else theme
-                        val foreground = if (!lock || theme.wallClock?.onLock == true) foreground(ctx, clockTheme, w, h) else null
-                        // Место часов — после маски объекта: с глубиной часы встают напротив него.
-                        Layers(key, background, foreground, ThemeRenderer.wallClockSpot(ctx, clockTheme, w, h), w, h)
-                    }.onFailure { Log.e(TAG, "Wallpaper layers failed", it) }.getOrNull()
+                    }.onFailure { Log.e(TAG, "Wallpaper background failed", it) }.getOrNull()
                 } ?: return@launch
-                layers?.let {
-                    it.background.recycle()
-                    it.foreground?.recycle()
+                // Publish a usable photo + clock first, even if a mask takes a long time or fails.
+                val basicSpot = withContext(Dispatchers.Default) {
+                    runCatching { ThemeRenderer.wallClockSpot(ctx, flatTheme, w, h) }
+                        .onFailure { Log.w(TAG, "Basic clock layout failed", it) }
+                        .getOrElse { WallClockSpot(emptyList(), null, width = w.toFloat(), height = h.toFloat()) }
                 }
-                layers = prepared
+                layers = Layers(key, background, null, basicSpot, w, h)
                 stopMotion()
+                draw()
+                if (clockTheme.wallClock?.depth != true || (lock && clockTheme.wallClock?.onLock != true)) return@launch
+                // Isolate both optional operations from the background. The flat frame remains visible on failure.
+                val depth = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val fg = foreground(ctx, clockTheme, w, h) ?: return@runCatching null
+                        val spot = ThemeRenderer.wallClockSpot(ctx, clockTheme, w, h)
+                        fg to spot
+                    }.onFailure { Log.w(TAG, "Wallpaper depth unavailable; retaining photo and clock", it) }.getOrNull()
+                } ?: return@launch
+                // A stale computation must not replace the new theme. Reuse the same background bitmap.
+                if (layers?.key != key) return@launch
+                layers = Layers(key, background, depth.first, depth.second, w, h)
                 draw()
             }
         }
@@ -389,8 +405,9 @@ class ClockWallpaperService : WallpaperService() {
             handler.removeCallbacks(pulseFrame)
             val l = layers ?: return
             val holder = surfaceHolder
-            val canvas: Canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull()
-                ?: runCatching { holder.lockCanvas() }.getOrNull() ?: return
+            // Avoid display-specific hardware canvas problems on Samsung; software is only redrawn on demand.
+            val canvas: Canvas = runCatching { holder.lockCanvas() }.getOrNull()
+                ?: runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return
             try {
                 val dst = Rect(0, 0, canvas.width, canvas.height)
                 canvas.drawBitmap(l.background, null, dst, null)
@@ -401,21 +418,38 @@ class ClockWallpaperService : WallpaperService() {
                     val theme = if (lockOnly) lockTheme(stored) else stored
                     val now = System.currentTimeMillis()
                     // Часы считались для размера слоёв; если холст другого размера — масштабируем.
-                    canvas.save()
-                    canvas.scale(canvas.width / l.width.toFloat(), canvas.height / l.height.toFloat())
-                    val up = SystemClock.uptimeMillis()
-                    val pressed = up < pressedUntil
-                    val frame = pulse.frame(now, up, visible && power?.isInteractive != false &&
-                        theme.wallClock != null && ThemeRenderer.wallClockFont(theme) == DigitFont.PULSE)
-                    ThemeRenderer.drawWallClock(this@ClockWallpaperService, canvas, theme, l.spot, now,
-                        alpha = if (pressed) 150 else 255, previousMillis = frame.previousMillis, progress = frame.progress)
-                    if (frame.animating) handler.postDelayed(pulseFrame, 25L)
-                    canvas.restore()
-                    // Объект с фото целиком закрывает часы и подписи — они за ним.
-                    l.foreground?.let { fg -> canvas.drawBitmap(fg, null, dst, null) }
+                    val save = canvas.save()
+                    try {
+                        canvas.scale(canvas.width / l.width.toFloat(), canvas.height / l.height.toFloat())
+                        val up = SystemClock.uptimeMillis()
+                        val pressed = up < pressedUntil
+                        val frame = pulse.frame(now, up, visible &&
+                            theme.wallClock != null && ThemeRenderer.wallClockFont(theme) == DigitFont.PULSE)
+                        val drawn = runCatching {
+                            ThemeRenderer.drawWallClock(this@ClockWallpaperService, canvas, theme, l.spot, now,
+                                alpha = if (pressed) 150 else 255, previousMillis = frame.previousMillis, progress = frame.progress)
+                        }.onFailure { Log.e(TAG, "Clock drawing failed; keeping wallpaper", it) }.isSuccess
+                        if (drawn && frame.animating) handler.postDelayed(pulseFrame, 25L)
+                        if (!drawn) {
+                            stopMotion()
+                            runCatching {
+                                ThemeRenderer.drawWallClock(this@ClockWallpaperService, canvas, theme, l.spot, now,
+                                    alpha = if (pressed) 150 else 255, forceStatic = true)
+                            }.onFailure { Log.w(TAG, "Static clock drawing failed", it) }
+                        }
+                    } finally {
+                        canvas.restoreToCount(save)
+                    }
+                    // A broken foreground must never hide the background.
+                    runCatching { l.foreground?.let { fg -> canvas.drawBitmap(fg, null, dst, null) } }
+                        .onFailure { Log.w(TAG, "Foreground drawing failed", it) }
                 } else stopMotion()
+            } catch (e: Exception) {
+                Log.w(TAG, "Wallpaper frame interrupted", e)
+                stopMotion()
             } finally {
-                holder.unlockCanvasAndPost(canvas)
+                runCatching { holder.unlockCanvasAndPost(canvas) }
+                    .onFailure { Log.w(TAG, "Wallpaper surface was replaced", it) }
             }
         }
     }

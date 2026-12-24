@@ -9,6 +9,7 @@ NOTES="${1:-}"
 REPO="${2:-$(sed -n 's/^updateRepo=//p' gradle.properties)}"
 [ -f keystore/app.p12 ] || { echo "Нет ключей: выполните scripts/keys.sh unlock" >&2; exit 1; }
 
+./gradlew :mobile:testDebugUnitTest --tests app.synctheme.mobile.WallpaperRegressionTest --tests app.synctheme.mobile.PulseTimelineTest -PupdateRepo="$REPO"
 ./gradlew :buildtools:test :mobile:assembleRelease :wear:assembleRelease -PupdateRepo="$REPO"
 
 APK=mobile/build/outputs/apk/release/mobile-release.apk
