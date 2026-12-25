@@ -24,6 +24,7 @@ import app.synctheme.core.WallClockLayout
 import app.synctheme.mobile.render.ThemeRenderer
 import app.synctheme.mobile.wallpaper.ClockWallpaper
 import app.synctheme.mobile.widget.AppCatalog
+import app.synctheme.mobile.widget.ClockTapWidget
 import app.synctheme.mobile.widget.AppPickerDialog
 
 // ---------------------------------------------------------------- часы на обоях
@@ -94,6 +95,18 @@ fun WallClockContent(theme: Theme, vm: MainViewModel, onArrange: () -> Unit = {}
             StyledOutlinedButton(onClick = { picking = true }) { Text("Выбрать приложение") }
             if (wall.openApp != null) TextButton(onClick = { vm.setWallClock(wall.copy(openApp = null)) }) { Text("Будильники") }
         }
+        Text(
+            "Значки и виджеты имеют приоритет. Если телефон не передаёт нажатия на свободные обои, " +
+                "добавьте прозрачную зону нажатия и разместите её на свободной части часов.",
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
+        StyledOutlinedButton(onClick = {
+            if (!ClockTapWidget.requestPin(context)) {
+                android.widget.Toast.makeText(context,
+                    "Зажмите рабочий стол → Виджеты → SyncTheme → Нажатие на часы",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }) { Text("Добавить зону нажатия") }
         if (picking) {
             AppPickerDialog("Что открывать по нажатию на часы", multi = false, selected = listOfNotNull(wall.openApp), onDismiss = { picking = false }) {
                 vm.setWallClock(wall.copy(openApp = it.firstOrNull()))

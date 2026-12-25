@@ -128,6 +128,26 @@
                 android:resource="@xml/clock_wallpaper" />
         </service>
 
+        <!-- Optional launcher-owned hit area; no touch overlay or accessibility permission. -->
+        <activity
+            android:name=".mobile.widget.ClockTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <receiver
+            android:name=".mobile.widget.ClockTapWidget"
+            android:exported="false"
+            android:label="@string/widget_clock_tap">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_clock_tap_info" />
+        </receiver>
+
         <receiver
             android:name=".mobile.widget.ClockWidget"
             android:exported="false"

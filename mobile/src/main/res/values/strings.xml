@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="widget_clock_tap">Нажатие на часы</string>
+    <string name="widget_clock_tap_desc">Прозрачная зона на свободной части часов на обоях</string>
     <string name="widget_clock">Часы SyncTheme</string>
     <string name="widget_date">Дата SyncTheme</string>
     <string name="widget_calendar">Календарь SyncTheme</string>
